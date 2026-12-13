@@ -1,5 +1,8 @@
 """Bounded Apple HTTPS calls; standard certificate checks and TLS 1.3 retained."""
 import ssl
+import logging
+import time
+from urllib.parse import urlsplit
 from requests.adapters import HTTPAdapter
 
 
@@ -14,7 +17,16 @@ class AppleAdapter(HTTPAdapter):
 
     def send(self,request,**kwargs):
         if kwargs.get('timeout') is None:kwargs['timeout']=(10,30)
-        return super().send(request,**kwargs)
+        started=time.monotonic()
+        host=urlsplit(request.url).hostname
+        logging.getLogger(__name__).info('Apple HTTPS start: %s',host)
+        try:
+            response=super().send(request,**kwargs)
+            logging.getLogger(__name__).info('Apple HTTPS complete: %s HTTP %s in %.1fs',host,response.status_code,time.monotonic()-started)
+            return response
+        except Exception as error:
+            logging.getLogger(__name__).warning('Apple HTTPS failed: %s %s in %.1fs',host,type(error).__name__,time.monotonic()-started)
+            raise
 
 
 def configure_session(api):

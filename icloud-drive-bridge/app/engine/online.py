@@ -6,6 +6,7 @@ Vendored unchanged from robworks-code/icloud-mcp (MIT).
 from __future__ import annotations
 
 import io
+import logging
 from datetime import datetime
 from typing import Any, Protocol
 
@@ -69,9 +70,12 @@ def connect(cfg: Config) -> Any:
     try:
         # Only restore the saved session. Password entry belongs to the interactive CLI,
         # never to a headless keyring backend that may prompt or block.
+        logging.getLogger(__name__).info("Apple restore: constructing session client")
         api = PyiCloudService(cfg.apple_id, None, cookie_directory=str(cfg.session_dir), authenticate=False, verify=True)
         configure_session(api)
+        logging.getLogger(__name__).info("Apple restore: authenticating saved session")
         api.authenticate()
+        logging.getLogger(__name__).info("Apple restore: authenticated")
     except PyiCloudException as e:
         raise SessionError(f"saved iCloud session is not usable ({type(e).__name__}); {LOGIN_HINT}") from e
     if getattr(api, "requires_2fa", False):
