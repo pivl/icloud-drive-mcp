@@ -12,7 +12,7 @@ from typing import Any, Protocol
 
 from .config import Config
 from .paths import join_path
-from ..apple_transport import configure_session
+from ..apple_transport import configure_session, LOGGER
 
 LOGIN_HINT = "run `python -m app.cli login` in a terminal to sign in (password and 2FA are typed there)"
 
@@ -70,12 +70,12 @@ def connect(cfg: Config) -> Any:
     try:
         # Only restore the saved session. Password entry belongs to the interactive CLI,
         # never to a headless keyring backend that may prompt or block.
-        logging.getLogger(__name__).info("Apple restore: constructing session client")
+        LOGGER.info("Apple restore: constructing session client")
         api = PyiCloudService(cfg.apple_id, None, cookie_directory=str(cfg.session_dir), authenticate=False, verify=True)
         configure_session(api)
-        logging.getLogger(__name__).info("Apple restore: authenticating saved session")
+        LOGGER.info("Apple restore: authenticating saved session")
         api.authenticate()
-        logging.getLogger(__name__).info("Apple restore: authenticated")
+        LOGGER.info("Apple restore: authenticated")
     except PyiCloudException as e:
         raise SessionError(f"saved iCloud session is not usable ({type(e).__name__}); {LOGIN_HINT}") from e
     if getattr(api, "requires_2fa", False):

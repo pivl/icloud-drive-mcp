@@ -6,6 +6,15 @@ from urllib.parse import urlsplit
 from requests.adapters import HTTPAdapter
 
 
+LOGGER=logging.getLogger('icloud_bridge.apple')
+LOGGER.setLevel(logging.INFO)
+if not LOGGER.handlers:
+    handler=logging.StreamHandler()
+    handler.setFormatter(logging.Formatter('%(levelname)s: %(message)s'))
+    LOGGER.addHandler(handler)
+LOGGER.propagate=False
+
+
 class AppleAdapter(HTTPAdapter):
     def init_poolmanager(self,*args,**kwargs):
         context=ssl.create_default_context()
@@ -19,13 +28,13 @@ class AppleAdapter(HTTPAdapter):
         if kwargs.get('timeout') is None:kwargs['timeout']=(10,30)
         started=time.monotonic()
         host=urlsplit(request.url).hostname
-        logging.getLogger(__name__).info('Apple HTTPS start: %s',host)
+        LOGGER.info('Apple HTTPS start: %s',host)
         try:
             response=super().send(request,**kwargs)
-            logging.getLogger(__name__).info('Apple HTTPS complete: %s HTTP %s in %.1fs',host,response.status_code,time.monotonic()-started)
+            LOGGER.info('Apple HTTPS complete: %s HTTP %s in %.1fs',host,response.status_code,time.monotonic()-started)
             return response
         except Exception as error:
-            logging.getLogger(__name__).warning('Apple HTTPS failed: %s %s in %.1fs',host,type(error).__name__,time.monotonic()-started)
+            LOGGER.warning('Apple HTTPS failed: %s %s in %.1fs',host,type(error).__name__,time.monotonic()-started)
             raise
 
 
