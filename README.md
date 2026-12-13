@@ -1,13 +1,15 @@
 # iCloud Drive Bridge
 
-Connect [Kimi](https://www.kimi.com/) (or any MCP client) to your personal
-iCloud Drive through a self-hosted MCP server — no Mac required.
+Self-hosted MCP server that connects AI assistants (Kimi, Claude, any MCP
+client) to your personal iCloud Drive over HTTP with OAuth 2.1 — no Mac
+required. Ships as a **Home Assistant add-on** (Raspberry Pi friendly,
+aarch64) and as a plain Docker image.
 
 ```
-MCP client (Kimi)
+MCP client (Kimi cloud)
    │  streamable HTTP + OAuth 2.1 (PKCE, dynamic client registration)
    ▼
-icloud-drive-bridge  (this repo, runs on your server)
+icloud-drive-bridge  (HA add-on or Docker, runs on your machine)
    │  iCloud web APIs (pyicloud), session cookies only — no password stored
    ▼
 iCloud Drive
@@ -15,13 +17,25 @@ iCloud Drive
 
 ## Repository layout
 
-- [`server/`](server) — the bridge itself: MCP-over-HTTP server with a built-in,
-  single-user OAuth 2.1 authorization server. Docker-first. See
-  [server/README.md](server/README.md) for deployment (in Russian).
-- [`kimi-plugin/`](kimi-plugin) — a [Kimi](https://www.kimi.com/) custom plugin
-  bundle (`.kplugin` source) wrapping the bridge. Replace
+- [`icloud-drive-bridge/`](icloud-drive-bridge) — the server itself, packaged
+  as a Home Assistant add-on (installable from this repo via the HA Add-on
+  Store) and as a standalone Docker image. See
+  [icloud-drive-bridge/README.md](icloud-drive-bridge/README.md) for the full
+  deployment guide (in Russian).
+- [`kimi-plugin/`](kimi-plugin) — a [Kimi](https://www.kimi.com/) custom
+  plugin bundle (`.kplugin` source) wrapping the bridge. Replace
   `USER_DOMAIN_PLACEHOLDER` in `kimi.plugin.json` with your server URL, pack it,
   and publish it to your own *Custom → Created by me* list.
+
+## Quick start (Home Assistant)
+
+1. Make this repository **public** (HA Supervisor cannot clone private repos).
+2. On your HA: **Settings → Add-ons → Add-on Store → ⋮ → Repositories** →
+   add `https://github.com/pivl/icloud-drive-mcp`.
+3. Install **iCloud Drive Bridge**, set `public_url` and `setup_password`,
+   start it, then sign in once:
+   `docker exec -it addon_local_icloud_drive_bridge python -m app.cli login`.
+4. Publish the Kimi plugin with your `public_url` and authorize it — done.
 
 ## Features
 
@@ -36,9 +50,9 @@ straight to iCloud. Nothing is ever deleted permanently — `trash` +
 - Apple provides **no official iCloud Drive API**; this project uses the same
   unofficial web endpoints as icloud.com and can break if Apple changes them.
 - Accounts with **Advanced Data Protection** are not supported.
-- The Drive engine in `server/app/engine/` is vendored unchanged from
-  [robworks-code/icloud-mcp](https://github.com/robworks-code/icloud-mcp) (MIT,
-  © 2026 Ryan Robson and Robworks Software LLC).
+- The Drive engine in `icloud-drive-bridge/app/engine/` is vendored unchanged
+  from [robworks-code/icloud-mcp](https://github.com/robworks-code/icloud-mcp)
+  (MIT, © 2026 Ryan Robson and Robworks Software LLC).
 
 ## License
 
