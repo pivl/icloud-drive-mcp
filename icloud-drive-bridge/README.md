@@ -60,13 +60,14 @@ MCP-клиентами внутри вашей сети (например, ад�
 Через дополнение **SSH & Web Terminal** (с отключённым protected mode):
 
 ```bash
-docker exec -it addon_local_icloud_drive_bridge python -m app.cli login
+docker ps --format '{{.Names}}' | grep icloud_drive_bridge
+docker exec -it addon_<repository-id>_icloud_drive_bridge python -m app.cli login
 ```
 
 Введите пароль Apple ID и код двухфакторной аутентификации. Проверка:
 
 ```bash
-docker exec -it addon_local_icloud_drive_bridge python -m app.cli status
+docker exec -it addon_<repository-id>_icloud_drive_bridge python -m app.cli status
 ```
 
 Сессия живёт неделями; если Apple попросит войти заново, инструменты вернут

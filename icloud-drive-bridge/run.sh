@@ -7,12 +7,13 @@ set -e
 if [ -f /data/options.json ]; then
     eval "$(python3 - << 'EOF'
 import json
+import shlex
 with open("/data/options.json", encoding="utf-8") as f:
     opts = json.load(f)
 for key, env in (("public_url", "PUBLIC_URL"), ("setup_password", "SETUP_PASSWORD"), ("apple_id", "ICLOUD_APPLE_ID")):
     value = str(opts.get(key) or "").strip()
     if value:
-        print(f'export {env}={json.dumps(value)}')
+        print(f'export {env}={shlex.quote(value)}')
 EOF
 )"
 fi

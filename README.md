@@ -34,7 +34,8 @@ iCloud Drive
    add `https://github.com/pivl/icloud-drive-mcp`.
 3. Install **iCloud Drive Bridge**, set `public_url` and `setup_password`,
    start it, then sign in once:
-   `docker exec -it addon_local_icloud_drive_bridge python -m app.cli login`.
+   `docker exec -it addon_<repository-id>_icloud_drive_bridge python -m app.cli login`
+   (find the container name with `docker ps`).
 4. Publish the Kimi plugin with your `public_url` and authorize it — done.
 
 ## Features
