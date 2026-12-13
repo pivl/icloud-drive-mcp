@@ -6,7 +6,7 @@ Vendored unchanged from robworks-code/icloud-mcp (MIT).
 from __future__ import annotations
 
 import fnmatch
-import shutil
+import contextlib
 from collections import deque
 from collections.abc import Callable
 from pathlib import Path
@@ -16,6 +16,7 @@ from .config import Config
 from .local import LocalState, local_path, local_state
 from .online import NamedBytes, NotFound, SessionError, child, connect, is_folder, resolve
 from .paths import BadPath, join_path, parent_and_name, split_path
+from .transfers import Exchange
 
 CHUNK = 1 << 16
 
@@ -28,6 +29,7 @@ class DriveService:
         self._connect = connect_fn
         self._api: Any = None
         self._session_error: str | None = None
+        self._exchange = Exchange(cfg.transfer_root)
 
     # ---- session -------------------------------------------------------
 
@@ -130,11 +132,6 @@ class DriveService:
     # ---- reads ---------------------------------------------------------
 
     def _local_file_if_hydrated(self, parts: list[str], online_size: int | None) -> Path | None:
-        root = self.cfg.local_root
-        if root is None:
-            return None
-        if local_state(root, parts, online_size, is_dir=False) is LocalState.HYDRATED:
-            return local_path(root, parts)
         return None
 
     def _open_online(self, node: Any) -> Any:
@@ -143,6 +140,8 @@ class DriveService:
 
     def read_file(self, path: str, offset: int = 0, max_bytes: int | None = None) -> dict[str, Any]:
         """Return up to max_bytes of a file as text (UTF-8, lossy). Local copy first."""
+        if max_bytes is not None and max_bytes < 1:
+            raise BadPath("max_bytes must be positive")
         if offset < 0:
             raise BadPath("offset must be >= 0")
         limit = self.cfg.max_read_bytes if max_bytes is None else min(max_bytes, self.cfg.max_read_bytes)
@@ -187,39 +186,25 @@ class DriveService:
             out["warning"] = warning
         return out
 
+    def _transfers(self) -> Exchange:
+        return self._exchange
+
     def download(self, path: str, dest: str, overwrite: bool = False) -> dict[str, Any]:
-        """Copy a Drive file to a local path. Local copy first, else stream from iCloud."""
-        parts = split_path(path)
-        target = Path(dest).expanduser()
-        if target.is_dir():
-            target = target / parts[-1]
-        if target.exists() and not overwrite:
-            raise FileExistsError(f"{target} exists; pass overwrite=true to replace it")
+        with self._exchange.lock:
+            return self._download(path, dest, overwrite)
 
-        warning = None
-        try:
-            node = self._node(path)
-            if is_folder(node):
-                raise NotFound(f"'{path}' is a folder; download files one at a time")
-            local = self._local_file_if_hydrated(parts, node.size)
-        except SessionError as e:
-            local = self._local_file_if_hydrated(parts, None)
-            if local is None:
-                raise
-            node, warning = None, f"copied from local copy without online verification: {e}"
-
-        target.parent.mkdir(parents=True, exist_ok=True)
-        if local is not None:
-            shutil.copyfile(local, target)
-            source = "local"
-        else:
-            with target.open("wb") as f:
-                shutil.copyfileobj(self._open_online(node), f, CHUNK)
-            source = "online"
-        out = {"path": join_path(parts), "saved_to": str(target), "size": target.stat().st_size, "source": source}
-        if warning:
-            out["warning"] = warning
-        return out
+    def _download(self, path: str, dest: str, overwrite: bool = False) -> dict[str, Any]:
+        """Stream a Drive file into a plain filename in the private exchange directory."""
+        exchange = self._transfers()
+        exchange._name(dest)
+        node = self._node(path)
+        if is_folder(node):
+            raise NotFound('Download files one at a time')
+        if node.size is not None and node.size > exchange.max_file:
+            raise ValueError('File exceeds the transfer size limit')
+        with contextlib.closing(self._open_online(node)) as source:
+            size = exchange.write(dest, source, overwrite)
+        return {'path':join_path(split_path(path)), 'saved_to':dest, 'size':size, 'source':'online'}
 
     # ---- writes (always online) ---------------------------------------
 
@@ -230,6 +215,13 @@ class DriveService:
             return None
 
     def _put(self, folder_path: str, name: str, data: bytes, overwrite: bool) -> dict[str, Any]:
+        if len(data) > 1024*1024:
+            raise ValueError('Text upload exceeds 1 MiB')
+        return self._upload_stream(folder_path, name, NamedBytes(data, name), overwrite)
+
+    def _upload_stream(self, folder_path, name, stream, overwrite):
+        if split_path(name) != [name] or name in ('', '.', '..'):
+            raise BadPath('Upload name must be a plain Drive filename')
         folder = self._folder(folder_path)
         existing = self._existing_child(folder, name)
         if existing is not None:
@@ -237,7 +229,7 @@ class DriveService:
                 raise FileExistsError(f"'{join_path(split_path(folder_path) + [name])}' exists; pass overwrite=true")
             existing.move_to_trash()
             folder.get_children(force=True)
-        folder.upload(NamedBytes(data, name))
+        folder.upload(stream)
         folder.get_children(force=True)
         node = child(folder, name)
         return self._describe(node, split_path(folder_path) + [node.name])
@@ -245,10 +237,15 @@ class DriveService:
     def upload(
         self, local_file: str, dest_folder: str = "", name: str | None = None, overwrite: bool = False
     ) -> dict[str, Any]:
-        src = Path(local_file).expanduser()
-        if not src.is_file():
-            raise FileNotFoundError(f"{src} is not a file")
-        return self._put(dest_folder, name or src.name, src.read_bytes(), overwrite)
+        exchange = self._transfers()
+        exchange._name(local_file)
+        target_name = name or local_file
+        # pyicloud/requests buffers multipart bodies; serialize transfers to bound RAM.
+        with exchange.lock, exchange.open(local_file) as stream:
+            class NamedStream:
+                def __init__(self, file, name): self.file, self.name = file, name
+                def __getattr__(self, attr): return getattr(self.file, attr)
+            return self._upload_stream(dest_folder, target_name, NamedStream(stream, target_name), overwrite)
 
     def write_file(self, path: str, content: str, overwrite: bool = False) -> dict[str, Any]:
         parent, name = parent_and_name(path)

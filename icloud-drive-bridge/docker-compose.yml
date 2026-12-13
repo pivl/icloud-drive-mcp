@@ -7,9 +7,9 @@ services:
       - "127.0.0.1:8080:8080"
     environment:
       # Публичный URL, по которому Kimi будет обращаться к серверу (обязательно https)
-      PUBLIC_URL: https://icloud.example.com
+      PUBLIC_URL: https://USER_DOMAIN_PLACEHOLDER
       # Пароль для страницы подтверждения доступа при авторизации в Kimi
-      SETUP_PASSWORD: change-me-to-a-long-random-string
+      SETUP_PASSWORD: ${SETUP_PASSWORD:?Generate a random password of at least 32 characters}
       ICLOUD_SESSION_DIR: /data/session
       DATA_DIR: /data
       PORT: 8080

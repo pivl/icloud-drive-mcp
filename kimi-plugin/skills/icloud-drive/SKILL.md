@@ -24,13 +24,16 @@ files work whether or not they exist on any local device.
 - `icloud_info` — metadata for one item.
 - `icloud_search` — name search under a folder; substring or glob (`* ? [`).
 - `icloud_read_file` — read a file as UTF-8 text (lossy for binary), paged with `offset`/`max_bytes`.
-- `icloud_download` — save a Drive file to a local path on the server.
-- `icloud_upload` — upload a file from a local server path into a Drive folder.
+- `icloud_download` — save a Drive file to a plain filename in the private exchange directory (maximum 100 MiB).
+- `icloud_upload` — upload a plain filename from that same exchange directory into a Drive folder.
 - `icloud_write_file` — create a text file from a string.
 - `icloud_mkdir`, `icloud_rename`, `icloud_move` — folder organization.
 - `icloud_trash`, `icloud_list_trash`, `icloud_restore` — trash management; nothing is permanently deleted.
 
-Paths are forward-slash relative paths from the Drive root (`Documents/notes.txt`);
+Transfer arguments accept only bare filenames; absolute paths and directories are forbidden.
+New OAuth clients require approval by the HA administrator in the add-on web UI.
+
+Drive paths are forward-slash relative paths from the Drive root (`Documents/notes.txt`);
 empty string is the root. `..` is rejected.
 
 ## Rules

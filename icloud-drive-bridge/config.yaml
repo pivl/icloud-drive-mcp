@@ -1,5 +1,5 @@
 name: iCloud Drive Bridge
-version: 1.0.1
+version: 1.1.0
 slug: icloud_drive_bridge
 description: MCP server that bridges your iCloud Drive to AI assistants (Kimi) over HTTP with OAuth 2.1. No Mac required.
 url: https://github.com/pivl/icloud-drive-mcp
@@ -9,8 +9,12 @@ arch:
 startup: application
 boot: auto
 init: false
+ingress: true
+ingress_port: 8099
+panel_admin: true
+panel_icon: mdi:cloud-lock
 ports:
-  8080/tcp: 8080
+  8080/tcp: null
 options:
   public_url: ""
   setup_password: ""

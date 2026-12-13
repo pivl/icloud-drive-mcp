@@ -34,16 +34,17 @@ iCloud Drive
    add `https://github.com/pivl/icloud-drive-mcp`.
 3. Install **iCloud Drive Bridge**, set `public_url` and `setup_password`,
    start it, then sign in once:
-   `docker exec -it <bridge-container> python -m app.cli login`
+   `docker exec --user 1000:1000 -it <bridge-container> python -m app.cli login`
    (find the container name with `docker ps`; current HA uses `app_` and older
    versions use `addon_` followed by the repository id and add-on slug).
-4. Publish the Kimi plugin with your `public_url` and authorize it — done.
+4. Open the add-on web UI in HA. Start Kimi OAuth, approve its pending client in HA, then reload the consent page and enter the setup password.
+5. Manage issued grants and revoke access in the HA web UI; token values are never displayed.
 
 ## Features
 
 14 tools: `status`, `list`, `info`, `search`, `read_file`, `download`,
 `upload`, `write_file`, `mkdir`, `rename`, `move`, `trash`, `list_trash`,
-`restore`. Reads work whether or not a file is synced locally; writes go
+`restore`. Reads use iCloud directly; uploads/downloads accept only exchange filenames. Writes go
 straight to iCloud. Nothing is ever deleted permanently — `trash` +
 `restore` only.
 
@@ -52,7 +53,7 @@ straight to iCloud. Nothing is ever deleted permanently — `trash` +
 - Apple provides **no official iCloud Drive API**; this project uses the same
   unofficial web endpoints as icloud.com and can break if Apple changes them.
 - Accounts with **Advanced Data Protection** are not supported.
-- The Drive engine in `icloud-drive-bridge/app/engine/` is vendored unchanged
+- The Drive engine in `icloud-drive-bridge/app/engine/` is derived
   from [robworks-code/icloud-mcp](https://github.com/robworks-code/icloud-mcp)
   (MIT, © 2026 Ryan Robson and Robworks Software LLC).
 

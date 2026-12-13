@@ -45,6 +45,22 @@ def cmd_status(_args: argparse.Namespace) -> int:
     return 0 if st["online"] else 1
 
 
+def cmd_auth(args):
+    import os
+    from pathlib import Path
+    from .oauth_provider import BridgeAuthProvider
+    provider=BridgeAuthProvider(Path(os.environ.get('DATA_DIR','/data'))/'state'/'auth.sqlite','',os.environ.get('PUBLIC_URL','https://localhost'))
+    try:
+        if args.cmd=='auth-list':print(json.dumps(provider.list_admin(),indent=2))
+        elif args.cmd=='auth-approve':provider.approve_client(args.id)
+        elif args.cmd=='auth-delete-client':provider.delete_client(args.id)
+        elif args.all:provider.revoke_all()
+        elif args.id:provider.revoke_grant(args.id)
+        else:raise SystemExit('Specify a grant id or --all')
+    finally:provider.close()
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     p = argparse.ArgumentParser(prog="icloud-drive-bridge", description="iCloud Drive bridge utilities")
     sub = p.add_subparsers(dest="cmd", required=True)
@@ -52,6 +68,15 @@ def main(argv: list[str] | None = None) -> int:
     lg.add_argument("--apple-id", help="Apple ID email (else ICLOUD_APPLE_ID, the saved one, or a prompt)")
     lg.set_defaults(fn=cmd_login)
     sub.add_parser("status", help="check the saved iCloud session").set_defaults(fn=cmd_status)
+    sub.add_parser('auth-list',help='list safe OAuth metadata').set_defaults(fn=cmd_auth)
+    for command in ('auth-approve','auth-delete-client'):
+        parser=sub.add_parser(command)
+        parser.add_argument('id')
+        parser.set_defaults(fn=cmd_auth)
+    parser=sub.add_parser('auth-revoke',help='revoke one grant or all grants')
+    parser.add_argument('id',nargs='?')
+    parser.add_argument('--all',action='store_true')
+    parser.set_defaults(fn=cmd_auth)
     args = p.parse_args(argv)
     return args.fn(args)
 

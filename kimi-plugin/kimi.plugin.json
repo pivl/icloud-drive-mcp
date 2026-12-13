@@ -1,6 +1,6 @@
 {
   "name": "icloud-drive",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "Read, search, upload and organize files in the user's iCloud Drive through their self-hosted iCloud Drive Bridge MCP server.",
   "keywords": [
     "icloud",
@@ -13,13 +13,13 @@
   "homepage": "https://www.icloud.com/",
   "license": "MIT",
   "skills": "./skills/",
-  "skillInstructions": "This plugin connects to the user's personal iCloud Drive through a self-hosted MCP bridge server. Use the icloud_* tools whenever the user asks about files in iCloud Drive: listing folders, searching, reading text files, downloading files to the server, creating folders, uploading, renaming, moving, trashing and restoring. Drive paths are forward-slash relative paths from the Drive root ('' is the root); '..' is rejected. Reads return UTF-8 text (lossy for binary); for binary files prefer icloud_download to a server path. Writes (upload, write_file, mkdir, rename, move, trash) change real data: before overwrite=true, trash, move or rename, briefly tell the user what will happen and proceed unless they object. Nothing is deleted permanently — trash is recoverable with icloud_restore. If a tool reports the iCloud session is not usable, tell the user to re-run `python -m app.cli login` in the bridge container; never retry such calls in a loop. Listings include a 'local' field (hydrated/placeholder/absent) describing server-side sync state; it rarely matters to the user.",
+  "skillInstructions": "This plugin connects to the user's personal iCloud Drive through a self-hosted MCP bridge server. Use the icloud_* tools whenever the user asks about files in iCloud Drive: listing folders, searching, reading text files, downloading files to the server, creating folders, uploading, renaming, moving, trashing and restoring. Drive paths are forward-slash relative paths from the Drive root ('' is the root); '..' is rejected. Reads return UTF-8 text (lossy for binary); for binary files prefer icloud_download to a plain filename in the private exchange directory (100 MiB maximum); upload also accepts only a filename from that directory, never an absolute path. Writes (upload, write_file, mkdir, rename, move, trash) change real data: before overwrite=true, trash, move or rename, briefly tell the user what will happen and proceed unless they object. Nothing is deleted permanently — trash is recoverable with icloud_restore. If a tool reports the iCloud session is not usable, tell the user to re-run `python -m app.cli login` in the bridge container; never retry such calls in a loop. Listings include a 'local' field (hydrated/placeholder/absent) describing server-side sync state; it rarely matters to the user.",
   "interface": {
     "defaultLocale": "en-US",
     "locales": "./locales/",
     "displayName": "iCloud Drive",
     "shortDescription": "iCloud Drive access",
-    "longDescription": "Connects Kimi to your own iCloud Drive through a self-hosted bridge server that you run on your machine. List, search, read, download, upload and organize Drive files directly from chat. Uses one OAuth authorization: the first time, enter the setup password on your server's page, and afterwards everything works in the background.",
+    "longDescription": "Connects Kimi to your own iCloud Drive through a self-hosted bridge server that you run on your machine. List, search, read, download, upload and organize Drive files directly from chat. Uses one OAuth authorization: the first time, enter the setup password on your server's page, and afterwards everything works in the background. New OAuth clients must first be approved in the HA add-on web UI.",
     "developerName": "Personal",
     "websiteURL": "https://www.icloud.com/",
     "iconUrl": "https://www.icloud.com/favicon.ico",

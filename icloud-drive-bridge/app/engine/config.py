@@ -21,6 +21,7 @@ class Config:
     session_dir: Path
     local_root: Path | None
     max_read_bytes: int = DEFAULT_MAX_READ_BYTES
+    transfer_root: Path = Path("/data/transfers")
 
 
 def default_local_root(home: Path, platform: str) -> Path | None:
@@ -71,5 +72,6 @@ def load_config(
         apple_id=apple_id,
         session_dir=session_dir,
         local_root=local_root,
-        max_read_bytes=max_read,
+        max_read_bytes=max(1, min(max_read, DEFAULT_MAX_READ_BYTES)),
+        transfer_root=Path(env.get("TRANSFER_ROOT", "/data/transfers")),
     )

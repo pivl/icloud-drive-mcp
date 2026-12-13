@@ -5,25 +5,31 @@ Run: python -m app.server
 
 from __future__ import annotations
 
+import asyncio
 import functools
+import signal
 import os
 from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
-from mcp.server.auth.settings import AuthSettings, ClientRegistrationOptions
+from mcp.server.auth.settings import AuthSettings, ClientRegistrationOptions, RevocationOptions
 from mcp.server.mcpserver import MCPServer
 from mcp.server.mcpserver.exceptions import ToolError
 from mcp.server.mcpserver.server import ResourceSecurity
 from pydantic import AnyHttpUrl
 from starlette.requests import Request
-from starlette.responses import HTMLResponse, RedirectResponse
+from starlette.responses import HTMLResponse, RedirectResponse, Response, JSONResponse
+from starlette.routing import Route
+from mcp.server.auth.middleware.client_auth import ClientAuthenticator, AuthenticationError
 
 from .engine.config import load_config
 from .engine.online import NotAFolder, NotFound, SessionError
 from .engine.paths import BadPath
 from .engine.service import DriveService
 from .oauth_provider import SCOPES, BridgeAuthProvider
+from .http_security import HTTPGuard
+from .admin import admin_app
 
 # Errors whose message is meant for the caller. Anything else stays a server-side crash.
 _REPORTABLE: tuple[type[BaseException], ...] = (
@@ -39,13 +45,11 @@ _REPORTABLE: tuple[type[BaseException], ...] = (
 )
 
 INSTRUCTIONS = (
-    "iCloud Drive access that works whether or not a file is in the local sync folder. "
-    "Paths are forward-slash and relative to the Drive root (e.g. 'Documents/notes.txt'; '' is the root). "
-    "Listings come from iCloud and each entry's 'local' field says whether a full copy is on this machine "
-    "(hydrated), only a stub (placeholder), or nothing (absent). Reads use a hydrated local copy when "
-    "present, otherwise stream from iCloud. Writes always go to iCloud. "
-    "If tools report the session is not usable, the owner must run `python -m app.cli login` "
-    "in a terminal on the server."
+    "iCloud Drive access over the owner's saved Apple session. "
+    "Drive paths are relative to the Drive root; empty string is the root. "
+    "Reads and writes go directly to iCloud. Upload/download accept plain filenames "
+    "in the private exchange directory only; absolute paths and directories are forbidden. "
+    "If the session is unusable, the owner must run python -m app.cli login in a terminal."
 )
 
 
@@ -73,7 +77,7 @@ def build_server() -> tuple[MCPServer, BridgeAuthProvider]:
     public_url = _env("PUBLIC_URL", "http://localhost:8080")
     data_dir = Path(_env("DATA_DIR", "/data"))
     provider = BridgeAuthProvider(
-        state_path=data_dir / "oauth-state.json",
+        state_path=data_dir / "state" / "auth.sqlite",
         setup_password=_env("SETUP_PASSWORD", ""),
         public_url=public_url,
     )
@@ -83,7 +87,7 @@ def build_server() -> tuple[MCPServer, BridgeAuthProvider]:
         title="iCloud Drive",
         description="Read and write files in iCloud Drive directly from Kimi.",
         instructions=INSTRUCTIONS,
-        version="1.0.0",
+        version="1.1.0",
         auth_server_provider=provider,
         auth=AuthSettings(
             issuer_url=AnyHttpUrl(public_url),
@@ -92,15 +96,15 @@ def build_server() -> tuple[MCPServer, BridgeAuthProvider]:
                 valid_scopes=SCOPES,
                 default_scopes=SCOPES,
             ),
+            revocation_options=RevocationOptions(enabled=True),
             required_scopes=SCOPES,
             resource_server_url=AnyHttpUrl(public_url.rstrip("/") + "/mcp"),
-            # Tokens minted for this single resource server; audience checks would
-            # break when a client omits the RFC 8707 `resource` parameter.
-            validate_token_resource=False,
+            # The provider always binds tokens to the canonical resource,
+            # including clients which omit the RFC 8707 resource parameter.
+            validate_token_resource=True,
         ),
-        # Tool arguments include ordinary local file paths (download targets, upload sources),
-        # so absolute paths must be allowed. Drive paths are validated in engine.paths.split_path.
-        resource_security=ResourceSecurity(reject_absolute_paths=False, reject_path_traversal=False),
+        # Remote local-transfer arguments are plain exchange filenames only.
+        resource_security=ResourceSecurity(reject_absolute_paths=True, reject_path_traversal=True),
     )
 
     # ---- /login: setup-password consent page ------------------------------
@@ -118,9 +122,9 @@ def build_server() -> tuple[MCPServer, BridgeAuthProvider]:
             return HTMLResponse(page)
         form = await request.form()
         try:
-            redirect_url = provider.approve_login(lid, str(form.get("password", "")))
+            redirect_url = provider.approve_login(lid, str(form.get("password", "")), str(form.get("csrf", "")))
         except ValueError:
-            page = provider.render_login_page(lid, error="Неверный пароль. Попробуйте ещё раз.")
+            page = provider.render_login_page(lid, error="Проверьте одобрение в HA и пароль, затем обновите страницу.")
             if page is None:
                 return HTMLResponse(
                     "<p>Ссылка недействительна или истекла. Начните авторизацию заново в Kimi.</p>",
@@ -179,7 +183,7 @@ def build_server() -> tuple[MCPServer, BridgeAuthProvider]:
     @mcp.tool(name="icloud_download")
     @_reporting
     def download(path: str, dest: str, overwrite: bool = False) -> dict[str, Any]:
-        """Save a Drive file to a local path on the server (a directory keeps the file's name)."""
+        """Save a Drive file to a plain filename in the private exchange directory (100 MiB maximum)."""
         return svc.download(path, dest, overwrite=overwrite)
 
     @mcp.tool(name="icloud_upload")
@@ -187,7 +191,7 @@ def build_server() -> tuple[MCPServer, BridgeAuthProvider]:
     def upload(
         local_file: str, dest_folder: str = "", name: str | None = None, overwrite: bool = False
     ) -> dict[str, Any]:
-        """Upload a file from a local server path into a Drive folder. Existing names fail unless overwrite is true."""
+        """Upload a plain filename from the private exchange directory into Drive. Absolute paths are forbidden."""
         return svc.upload(local_file, dest_folder, name=name, overwrite=overwrite)
 
     @mcp.tool(name="icloud_write_file")
@@ -235,14 +239,58 @@ def build_server() -> tuple[MCPServer, BridgeAuthProvider]:
     return mcp, provider
 
 
+def public_app(mcp, provider):
+    app = mcp.streamable_http_app(host='0.0.0.0',stateless_http=True,json_response=True,
+                                  max_request_body_size=1024*1024,max_sessions=32)
+    # SDK 2.3.0's revocation parser incorrectly requires client_secret even for
+    # public clients. Keep its discovery metadata, use the same authenticator,
+    # and implement RFC 7009's idempotent public-client-compatible endpoint.
+    async def revoke(request):
+        try:
+            client = await ClientAuthenticator(provider).authenticate_request(request)
+        except AuthenticationError:
+            return JSONResponse({'error':'invalid_client'},status_code=401)
+        form = await request.form()
+        value = str(form.get('token',''))
+        if not value:
+            return JSONResponse({'error':'invalid_request'},status_code=400)
+        token = await provider.load_access_token(value)
+        if token is None:
+            token = await provider.load_refresh_token(client,value)
+        if token is not None and token.client_id == client.client_id:
+            await provider.revoke_token(token)
+        return Response(status_code=200)
+    app.routes[:] = [Route('/revoke',revoke,methods=['POST']) if getattr(r,'path',None)=='/revoke' else r for r in app.routes]
+    return HTTPGuard(app, provider._public_url, provider)
+
+
+async def serve():
+    import uvicorn
+    mcp, provider = build_server()
+    public = uvicorn.Server(uvicorn.Config(public_app(mcp, provider),host='0.0.0.0',port=8080,
+                            proxy_headers=False,access_log=False,limit_concurrency=32,timeout_keep_alive=5))
+    admin = uvicorn.Server(uvicorn.Config(admin_app(provider),host='0.0.0.0',port=8099,
+                           proxy_headers=False,access_log=False,limit_concurrency=8,timeout_keep_alive=5))
+    # One signal owner for both listeners; any listener failure stops the service.
+    public.capture_signals = admin.capture_signals = __import__('contextlib').nullcontext
+    loop = asyncio.get_running_loop()
+    def stop():
+        public.should_exit = admin.should_exit = True
+    for sig in (signal.SIGINT, signal.SIGTERM): loop.add_signal_handler(sig,stop)
+    tasks=[asyncio.create_task(public.serve()),asyncio.create_task(admin.serve())]
+    try:
+        await asyncio.wait(tasks,return_when=asyncio.FIRST_COMPLETED)
+        stop()
+        await asyncio.gather(*tasks)
+    finally:
+        provider.close()
+
+
 def main() -> None:
-    if not os.environ.get("SETUP_PASSWORD"):
-        raise SystemExit("SETUP_PASSWORD is required")
-    host = _env("HOST", "0.0.0.0")
-    port = int(_env("PORT", "8080"))
-    mcp, _ = build_server()
-    mcp.run(transport="streamable-http", host=host, port=port)
+    if not os.environ.get('SETUP_PASSWORD'):
+        raise SystemExit('SETUP_PASSWORD is required')
+    asyncio.run(serve())
 
 
-if __name__ == "__main__":
+if __name__ == '__main__':
     main()
