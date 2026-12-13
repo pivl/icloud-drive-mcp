@@ -1,4 +1,4 @@
-"""Bounded Apple HTTPS calls; standard certificate checks and TLS 1.3 retained."""
+"""Bounded Apple HTTPS calls; standard certificate checks and a compatible TLS 1.2 client path."""
 import ssl
 import logging
 import time
@@ -18,8 +18,11 @@ LOGGER.propagate=False
 class AppleAdapter(HTTPAdapter):
     def init_poolmanager(self,*args,**kwargs):
         context=ssl.create_default_context()
-        # Avoid oversized hybrid-PQ ClientHello packets dropped by some network paths.
-        # X25519 supports TLS 1.3 without weakening certificate verification.
+        # This network path stalls on Apple's authenticated POST endpoints over
+        # TLS 1.3, while TLS 1.2 returns normally. Only outbound Apple requests
+        # use this context; public HTTPS policy remains owned by the TLS proxy.
+        context.minimum_version=ssl.TLSVersion.TLSv1_2
+        context.maximum_version=ssl.TLSVersion.TLSv1_2
         context.set_ecdh_curve('X25519')
         kwargs['ssl_context']=context
         return super().init_poolmanager(*args,**kwargs)

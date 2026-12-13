@@ -14,6 +14,13 @@ class TransportTests(unittest.TestCase):
             self.assertIs(adapter.send(MagicMock(url='https://setup.icloud.com/review'),timeout=None,verify=True),response)
             self.assertEqual(send.call_args.kwargs['timeout'],(10,30))
             self.assertTrue(send.call_args.kwargs['verify'])
+    def test_client_tls_keeps_certificate_validation(self):
+        import ssl
+        context=AppleAdapter().poolmanager.connection_pool_kw['ssl_context']
+        self.assertTrue(context.check_hostname)
+        self.assertEqual(context.verify_mode,ssl.CERT_REQUIRED)
+        self.assertEqual(context.minimum_version,ssl.TLSVersion.TLSv1_2)
+        self.assertEqual(context.maximum_version,ssl.TLSVersion.TLSv1_2)
     def test_restoring_session_does_not_query_password_keyring(self):
         with tempfile.TemporaryDirectory() as td:
             api=MagicMock();api.requires_2fa=False
