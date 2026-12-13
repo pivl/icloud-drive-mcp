@@ -1,2 +1,0 @@
-mcp[cli]>=2.2.0
-pyicloud>=2.7.0
