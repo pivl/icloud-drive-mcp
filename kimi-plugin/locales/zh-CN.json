@@ -1,0 +1,23 @@
+{
+  "displayName": "iCloud 云盘",
+  "shortDescription": "访问 iCloud 云盘",
+  "longDescription": "通过部署在你自己机器上的桥接服务器，将 Kimi 连接到你的 iCloud 云盘。在对话中直接列出、搜索、读取、下载、上传和整理云盘文件。只需一次 OAuth 授权：首次使用时在服务器页面输入设置密码，之后即可在后台无缝工作。",
+  "developerName": "个人",
+  "tryPrompts": [
+    "列出我 iCloud 云盘 Documents 文件夹里的文件",
+    "在 iCloud 云盘中查找所有 PDF 并显示最新的",
+    "在我的 iCloud 云盘中创建一个文本备忘录"
+  ],
+  "mcpOverrides": {
+    "icloud-drive": {
+      "displayName": "iCloud 云盘桥接",
+      "description": "自托管 MCP 服务器，桥接你的 iCloud 云盘"
+    }
+  },
+  "skillOverrides": {
+    "icloud-drive": {
+      "displayName": "iCloud 云盘",
+      "description": "通过你自己的服务器操作 iCloud 云盘中的文件"
+    }
+  }
+}

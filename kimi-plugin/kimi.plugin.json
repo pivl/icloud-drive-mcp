@@ -1,0 +1,54 @@
+{
+  "name": "icloud-drive",
+  "version": "1.0.0",
+  "description": "Read, search, upload and organize files in the user's iCloud Drive through their self-hosted iCloud Drive Bridge MCP server.",
+  "keywords": [
+    "icloud",
+    "icloud drive",
+    "apple",
+    "files",
+    "cloud storage"
+  ],
+  "author": "Personal",
+  "homepage": "https://www.icloud.com/",
+  "license": "MIT",
+  "skills": "./skills/",
+  "skillInstructions": "This plugin connects to the user's personal iCloud Drive through a self-hosted MCP bridge server. Use the icloud_* tools whenever the user asks about files in iCloud Drive: listing folders, searching, reading text files, downloading files to the server, creating folders, uploading, renaming, moving, trashing and restoring. Drive paths are forward-slash relative paths from the Drive root ('' is the root); '..' is rejected. Reads return UTF-8 text (lossy for binary); for binary files prefer icloud_download to a server path. Writes (upload, write_file, mkdir, rename, move, trash) change real data: before overwrite=true, trash, move or rename, briefly tell the user what will happen and proceed unless they object. Nothing is deleted permanently — trash is recoverable with icloud_restore. If a tool reports the iCloud session is not usable, tell the user to re-run `python -m app.cli login` in the bridge container; never retry such calls in a loop. Listings include a 'local' field (hydrated/placeholder/absent) describing server-side sync state; it rarely matters to the user.",
+  "interface": {
+    "defaultLocale": "en-US",
+    "locales": "./locales/",
+    "displayName": "iCloud Drive",
+    "shortDescription": "iCloud Drive access",
+    "longDescription": "Connects Kimi to your own iCloud Drive through a self-hosted bridge server that you run on your machine. List, search, read, download, upload and organize Drive files directly from chat. Uses one OAuth authorization: the first time, enter the setup password on your server's page, and afterwards everything works in the background.",
+    "developerName": "Personal",
+    "websiteURL": "https://www.icloud.com/",
+    "iconUrl": "https://www.icloud.com/favicon.ico",
+    "category": "PRODUCTIVITY",
+    "brandColor": {
+      "light": "#1783FF",
+      "dark": "#1783FF"
+    },
+    "tryPrompts": [
+      "List the files in my iCloud Drive Documents folder",
+      "Find all PDFs in iCloud Drive and show the newest ones",
+      "Create a text note in my iCloud Drive"
+    ],
+    "mcpOverrides": {
+      "icloud-drive": {
+        "displayName": "iCloud Drive Bridge",
+        "description": "Self-hosted MCP server bridging your iCloud Drive"
+      }
+    },
+    "skillOverrides": {
+      "icloud-drive": {
+        "displayName": "iCloud Drive",
+        "description": "Work with files in your iCloud Drive via your own server"
+      }
+    }
+  },
+  "mcpServers": {
+    "icloud-drive": {
+      "url": "https://USER_DOMAIN_PLACEHOLDER/mcp"
+    }
+  }
+}
