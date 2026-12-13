@@ -1,0 +1,18 @@
+# Changelog
+
+## 1.1.3
+
+- Restore Apple sessions without consulting a headless password keyring.
+- Bound outgoing Apple connection/read times and use certificate-verified TLS 1.2 for API POST network compatibility. Public HTTPS TLS remains managed by the proxy.
+- Add credential-free network-stage diagnostics: host, HTTP status, elapsed time only.
+
+## 1.1.0
+
+- Add an administrator-only HA ingress panel to approve clients, see grants and last MCP access, and revoke one or all grants.
+- Require HA approval before OAuth consent can issue tokens; show actual client identity, callback and Drive permissions.
+- Enable OAuth revocation, with public-client compatibility and transactional invalidation of the full grant.
+- Replace JSON OAuth storage with private SQLite and hashed opaque tokens. Old JSON state is invalidated on upgrade; reconnect MCP clients. Apple sessions are preserved.
+- Confine upload/download to flat exchange filenames; reject absolute paths, traversal, symlinks, hard links and nonregular files. Enforce file/directory quotas and serialize transfers.
+- Drop runtime privileges, protect application code, remove default host port exposure, add HTTP input limits and separate anonymous/client rate quotas.
+- Pin base image digest and all Python dependency versions/hashes; add security regression tests.
+- Keep full Drive read/write, access-token lifetime 30 days and refresh-token lifetime 90 days.
