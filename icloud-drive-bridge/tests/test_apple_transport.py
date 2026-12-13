@@ -9,8 +9,9 @@ from app.engine.online import connect
 class TransportTests(unittest.TestCase):
     def test_requests_get_finite_timeouts(self):
         adapter=AppleAdapter()
-        with patch('requests.adapters.HTTPAdapter.send',return_value='ok') as send:
-            self.assertEqual(adapter.send(MagicMock(),timeout=None,verify=True),'ok')
+        response=MagicMock(status_code=200)
+        with patch('requests.adapters.HTTPAdapter.send',return_value=response) as send:
+            self.assertIs(adapter.send(MagicMock(url='https://setup.icloud.com/review'),timeout=None,verify=True),response)
             self.assertEqual(send.call_args.kwargs['timeout'],(10,30))
             self.assertTrue(send.call_args.kwargs['verify'])
     def test_restoring_session_does_not_query_password_keyring(self):
