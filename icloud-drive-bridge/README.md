@@ -61,17 +61,21 @@ MCP-клиентами внутри вашей сети (например, ад�
 
 ```bash
 docker ps --format '{{.Names}}' | grep icloud_drive_bridge
-docker exec -it addon_<repository-id>_icloud_drive_bridge python -m app.cli login
+docker exec -it <bridge-container> python -m app.cli login
 ```
 
 Введите пароль Apple ID и код двухфакторной аутентификации. Проверка:
 
 ```bash
-docker exec -it addon_<repository-id>_icloud_drive_bridge python -m app.cli status
+docker exec -it <bridge-container> python -m app.cli status
 ```
 
 Сессия живёт неделями; если Apple попросит войти заново, инструменты вернут
 ошибку с подсказкой — просто повторите `login`.
+
+Замените `<bridge-container>` фактическим именем из `docker ps`: новые версии
+HA используют префикс `app_`, старые — `addon_`; далее идут id репозитория и slug.
+После первого входа перезапустите дополнение, чтобы сервер прочитал сохранённый Apple ID.
 
 ## Установка без Home Assistant (обычный Docker)
 
