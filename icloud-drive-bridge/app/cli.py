@@ -8,6 +8,7 @@ import json
 import sys
 
 from .engine.config import load_config, save_apple_id
+from .apple_transport import configure_session
 
 
 def cmd_login(args: argparse.Namespace) -> int:
@@ -21,7 +22,9 @@ def cmd_login(args: argparse.Namespace) -> int:
         return 2
     cfg.session_dir.mkdir(parents=True, exist_ok=True)
     try:
-        api = PyiCloudService(apple_id, getpass.getpass("Password: "), cookie_directory=str(cfg.session_dir))
+        api = PyiCloudService(apple_id, getpass.getpass("Password: "), cookie_directory=str(cfg.session_dir), authenticate=False, verify=True)
+        configure_session(api)
+        api.authenticate()
         if api.requires_2fa:
             code = input("2FA code (from a trusted Apple device): ").strip()
             if not api.validate_2fa_code(code):
