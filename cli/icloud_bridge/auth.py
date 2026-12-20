@@ -153,6 +153,7 @@ def login(server: str):
         if "refresh" in client:
             _post(server, "/revoke", data=dict(client_id=client["client_id"], token=client["refresh"],
                                                token_type_hint="refresh_token"))
+        client["generation"] = secrets.token_hex(16)
         _exchange(store, server, client, grant_type="authorization_code",
                   code=code, code_verifier=verifier, redirect_uri=redirect)
         store.set_password(_SERVICE, "active", server)
@@ -168,19 +169,27 @@ def _active(store):
 
 
 def credentials(force_refresh: bool = False) -> tuple[str, str]:
+    return session(force_refresh)[:2]
+
+
+def session(force_refresh=False):
     with _locked() as store:
         server, client = _active(store)
         if force_refresh or client["expires"] <= time.time() + 60:
             _exchange(store, server, client, grant_type="refresh_token", refresh_token=client["refresh"])
-        return server, client["access"]
+        if "generation" not in client:
+            client["generation"] = secrets.token_hex(16)
+            store.set_password(_SERVICE, server, json.dumps(client))
+        return server, client["access"], client["generation"]
 
 
-def renew(endpoint, rejected):
+def renew(endpoint, rejected, generation):
     with _locked() as store:
         server, client = _active(store)
-        if server != endpoint or client["access"] != rejected:
+        if server != endpoint or client.get("generation") != generation or not generation:
             raise AuthError("Login changed during transfer")
-        _exchange(store, server, client, grant_type="refresh_token", refresh_token=client["refresh"])
+        if client["access"] == rejected:
+            _exchange(store, server, client, grant_type="refresh_token", refresh_token=client["refresh"])
         return client["access"]
 
 

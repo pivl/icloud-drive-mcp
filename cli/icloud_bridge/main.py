@@ -19,7 +19,8 @@ class RequestFailure(Exception):
 class Bearer(http.Auth):
     requires_request_body = True
 
-    def __init__(self, url, token):
+    def __init__(self, url, token, generation=None):
+        self.generation = generation
         self.url, self.token = url, token
 
     async def async_auth_flow(self, request):
@@ -28,7 +29,7 @@ class Bearer(http.Auth):
         response = yield request
         if response.status_code == 401 and str(request.url) == self.url:
             await response.aclose()
-            self.token = await asyncio.to_thread(renew, self.url, self.token)
+            self.token = await asyncio.to_thread(renew, self.url, self.token, self.generation)
             request.headers['Authorization'] = 'Bearer ' + self.token
             yield request
 
@@ -70,18 +71,22 @@ class BridgeTransport(http.AsyncBaseTransport):
                     await response.aread()
             return response
         except http.TransportError:
+            # A raised I/O error would cancel the SDK task group, bypassing
+            # per-chunk retries and the final close request.
+            if request.method != 'POST':
+                raise
             self.failure = TimeoutError()
-            raise
+            return http.Response(503, request=request, content=b'')
 
     async def aclose(self):
         await self.inner.aclose()
 
 
 @asynccontextmanager
-async def connection(url, token, transport=None):
+async def connection(url, token, transport=None, *, generation=None):
     wrapper = BridgeTransport(transport or http.AsyncHTTPTransport())
     async with http.AsyncClient(transport=wrapper, timeout=http.Timeout(300, connect=15),
-                                auth=Bearer(url, token)) as http_client:
+                                auth=Bearer(url, token, generation)) as http_client:
         stream = streamable_http_client(url, http_client=http_client, terminate_on_close=False)
         async with Client(stream, mode='legacy', read_timeout_seconds=310) as client:
             async def call(name, arguments):
@@ -148,7 +153,8 @@ async def execute(args):
         if args.command == 'logout':
             auth.logout()
             return {'success': True}
-        async with connection(*auth.credentials()) as call:
+        url, token, generation = auth.session()
+        async with connection(url, token, generation=generation) as call:
             return await dispatch(args, call)
     except (auth.AuthError, files.TransferError) as exc:
         raise RequestFailure(str(exc)) from None

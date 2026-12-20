@@ -46,10 +46,18 @@ class CommandTests(unittest.TestCase):
             provider.approve_client('test')
             access, _ = provider._mint_token_pair('test', ['icloud-drive'], None)
             app = public_app(server, provider)
+            broken = False
+            class Interrupted(httpx2.ASGITransport):
+                async def handle_async_request(self, request):
+                    nonlocal broken
+                    if not broken and b'icloud_upload_chunk' in request.content:
+                        broken = True
+                        raise httpx2.ReadError('secret')
+                    return await super().handle_async_request(request)
             async def run():
                 async with app.app.router.lifespan_context(app.app):
                     async with main.connection(url + '/mcp', access.token,
-                                               httpx2.ASGITransport(app=app)) as call:
+                                               Interrupted(app=app)) as call:
                         with patch('app.server.DriveService.status', return_value={
                             'apple_id':'secret', 'online':True, 'online_error':'c2VjcmV0'}):
                             result = await main.dispatch(main.parse(['status']), call)
@@ -74,6 +82,7 @@ class CommandTests(unittest.TestCase):
                                 self.assertEqual(set(output), {'success','path','size'})
                                 self.assertEqual(output['size'], 262150)
             asyncio.run(run())
+            self.assertTrue(broken)
 
     def test_refresh_once(self):
         seen = []
@@ -88,7 +97,7 @@ class CommandTests(unittest.TestCase):
                     self.assertEqual(response.status_code, 200)
         with patch('icloud_bridge.auth.renew', return_value='new') as renew:
             asyncio.run(run())
-            renew.assert_called_once_with('https://bridge.example.test/mcp','old')
+            renew.assert_called_once_with('https://bridge.example.test/mcp','old',None)
         self.assertEqual(seen, [('Bearer old',b'test'),('Bearer new',b'test'),('Bearer new',b'test')])
 
     def test_grouped_transfer_error(self):

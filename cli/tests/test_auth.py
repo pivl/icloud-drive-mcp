@@ -114,9 +114,12 @@ class AuthTests(unittest.TestCase):
 
     def test_refresh_pins_server_and_rejected_token(self):
         auth.login(A)
-        self.assertEqual(auth.renew(A, 'access1'), 'access2')
+        server, token, generation = auth.session()
+        self.assertEqual(auth.renew(server, token, generation), 'access2')
+        self.assertEqual(auth.renew(server, token, generation), 'access2')
+        auth.login(A)
         with self.assertRaises(auth.AuthError):
-            auth.renew(A, 'access1')
+            auth.renew(server, token, generation)
         auth.login(B)
         with self.assertRaises(auth.AuthError):
-            auth.renew(A, 'access2')
+            auth.renew(server, token, generation)
