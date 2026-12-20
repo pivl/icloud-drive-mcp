@@ -17,6 +17,8 @@ iCloud Drive
 
 ## Repository layout
 
+- [iCloud Drive agent skill](skills/icloud-drive/SKILL.md) — guides agents to use MCP for Drive operations and the [Mac CLI](cli/README.md) for local transfers. To install for the current user, copy the entire `skills/icloud-drive` directory into `~/.agents/skills/` and start a new chat.
+
 - [`icloud-drive-bridge/`](icloud-drive-bridge) — the server itself, packaged
   as a Home Assistant add-on (installable from this repo via the HA Add-on
   Store) and as a standalone Docker image. See

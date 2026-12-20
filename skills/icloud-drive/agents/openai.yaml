@@ -1,0 +1,4 @@
+interface:
+  display_name: "iCloud Drive"
+  short_description: "Find and transfer iCloud Drive files on Mac"
+  default_prompt: "Use $icloud-drive to find a file in iCloud Drive and save it on this Mac."
