@@ -232,3 +232,17 @@ class WireTests(unittest.TestCase):
                 result = call(renewed, 'download_file_content', path='f')['structuredContent']
                 self.assertEqual(result['content'], 'eA==')
                 self.assertFalse(call(renewed, 'transfer_close', transferId=result['transferId']).get('isError'))
+
+class MultipartTests(unittest.TestCase):
+    def test_requests_recognizes_named_stream(self):
+        import requests
+        from app.engine.binary import NamedStream
+        payload = b'\x00\xffmultipart bytes'
+        with tempfile.TemporaryFile() as temp:
+            temp.write(payload)
+            temp.seek(0)
+            stream = NamedStream(temp, 'archive.zip')
+            request = requests.Request('POST', 'https://example.test', files={stream.name:stream})
+            body = request.prepare().body
+            self.assertIn(payload, body)
+            self.assertIn(b'filename="archive.zip"', body)

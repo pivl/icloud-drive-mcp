@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.2.1
+
+- Expose read explicitly on named files for multipart uploads with requests on Python 3.12. Covers both legacy exchange and binary uploads.
+
 ## 1.2.0
 
 - Transfer binary files through five new grant-bound MCP tools with Base64 chunks, SHA-256 validation and automatic cleanup. Existing grants and exchange tools remain valid.

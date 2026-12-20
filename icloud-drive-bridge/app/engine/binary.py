@@ -26,6 +26,10 @@ class NamedStream:
     def __init__(self, file, name):
         self.file, self.name = file, name
 
+    # requests checks the read protocol statically on Python 3.12.
+    def read(self, size=-1):
+        return self.file.read(size)
+
     def __getattr__(self, attr):
         return getattr(self.file, attr)
 
