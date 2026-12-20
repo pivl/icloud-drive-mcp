@@ -77,7 +77,7 @@ class HTTPGuard:
             if message['type']=='http.response.start':
                 response_headers=list(message.get('headers',[]))
                 policy="default-src 'none'; style-src 'unsafe-inline'; form-action "+form_action+"; base-uri 'none'; frame-ancestors "+("'self'" if self.admin else "'none'")
-                response_headers.extend([(b'content-security-policy',policy.encode()),(b'x-content-type-options',b'nosniff'),(b'referrer-policy',b'no-referrer'),(b'cache-control',b'no-store')])
+                response_headers.extend([(b'content-security-policy',policy.encode()),(b'x-content-type-options',b'nosniff'),(b'referrer-policy',b'strict-origin' if path=='/login' else b'no-referrer'),(b'cache-control',b'no-store')])
                 if not self.admin:response_headers.append((b'x-frame-options',b'DENY'))
                 message={**message,'headers':response_headers}
                 auth=headers.get('authorization','')

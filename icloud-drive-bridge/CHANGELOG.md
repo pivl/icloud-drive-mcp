@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.1.4
+
+- Preserve same-origin browser form submissions on OAuth consent with Referrer-Policy strict-origin. The previous no-referrer policy caused Origin:null and rejected valid login attempts. Query strings remain excluded from outgoing referrers; foreign/null origins and invalid CSRF remain rejected.
+
 ## 1.1.3
 
 - Restore Apple sessions without consulting a headless password keyring.

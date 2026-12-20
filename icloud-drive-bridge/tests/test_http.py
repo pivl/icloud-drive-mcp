@@ -92,6 +92,15 @@ class HTTPTests(unittest.TestCase):
             self.assertEqual(r.status_code,200)
             self.assertEqual(c.post('/revoke',data={'client_id':'test','token':access.token}).status_code,200)
 
+    def test_login_form_preserves_origin_without_leaking_login_query(self):
+        with TestClient(public_app(self.mcp,self.p),base_url='https://bridge.example.test') as c:
+            page=c.get('/login?lid=invalid')
+            self.assertEqual(page.headers['referrer-policy'],'strict-origin')
+            same=c.post('/login?lid=invalid',headers={'Origin':'https://bridge.example.test'},data={'password':'wrong'})
+            self.assertEqual(same.status_code,400)
+            for origin in ('null','https://evil.example'):
+                self.assertEqual(c.post('/login?lid=invalid',headers={'Origin':origin},data={'password':'wrong'}).status_code,403)
+
     def test_body_limit_and_host_validation(self):
         with TestClient(public_app(self.mcp,self.p),base_url='https://bridge.example.test') as c:
             self.assertEqual(c.post('/register',content=b'x'*9000).status_code,413)
