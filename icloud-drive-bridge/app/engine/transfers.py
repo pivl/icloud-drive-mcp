@@ -14,6 +14,28 @@ class Exchange:
         self.root=root
         self.max_file,self.quota,self.max_files=max_file,quota,max_files
         self.lock=threading.RLock()
+        self.reservations: dict[str, int] = {}
+
+    def _usage(self, name=None):
+        used, count = sum(self.reservations.values()), len(self.reservations)
+        old = None
+        for filename in os.listdir(self.fd):
+            if filename == '.binary':
+                continue
+            st = os.stat(filename, dir_fd=self.fd, follow_symlinks=False)
+            if filename == name:
+                self._regular(st)
+                old = st
+            used += st.st_size
+            count += 1
+        return used, count, old
+
+    def reserve(self, key, size):
+        with self.lock:
+            used, count, _ = self._usage()
+            if count >= self.max_files or used + size > self.quota:
+                raise ValueError('Exchange quota exceeded')
+            self.reservations[key] = size
 
     def close(self):os.close(self.fd)
 
@@ -41,15 +63,7 @@ class Exchange:
     def write(self,name,source,overwrite=False):
         name=self._name(name)
         with self.lock:
-            used,count=0,0
-            old=None
-            for filename in os.listdir(self.fd):
-                st=os.stat(filename,dir_fd=self.fd,follow_symlinks=False)
-                if filename==name:
-                    self._regular(st)
-                    old=st
-                used+=st.st_size
-                count+=1
+            used,count,old=self._usage(name)
             if old and not overwrite:raise FileExistsError('Exchange file exists; use overwrite=true')
             if old is None and count>=self.max_files:raise ValueError('Exchange file count quota reached')
             tmp='.partial-'+secrets.token_hex(16)

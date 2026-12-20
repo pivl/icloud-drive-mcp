@@ -12,6 +12,7 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
+from .binary import BinaryTransfers, NamedStream
 from .config import Config
 from .local import LocalState, local_path, local_state
 from .online import NamedBytes, NotFound, SessionError, child, connect, is_folder, resolve
@@ -30,6 +31,7 @@ class DriveService:
         self._api: Any = None
         self._session_error: str | None = None
         self._exchange = Exchange(cfg.transfer_root)
+        self.binary = BinaryTransfers(self, self._exchange)
 
     # ---- session -------------------------------------------------------
 
@@ -242,14 +244,12 @@ class DriveService:
         target_name = name or local_file
         # pyicloud/requests buffers multipart bodies; serialize transfers to bound RAM.
         with exchange.lock, exchange.open(local_file) as stream:
-            class NamedStream:
-                def __init__(self, file, name): self.file, self.name = file, name
-                def __getattr__(self, attr): return getattr(self.file, attr)
             return self._upload_stream(dest_folder, target_name, NamedStream(stream, target_name), overwrite)
 
     def write_file(self, path: str, content: str, overwrite: bool = False) -> dict[str, Any]:
         parent, name = parent_and_name(path)
-        return self._put(join_path(parent), name, content.encode("utf-8"), overwrite)
+        with self._exchange.lock:
+            return self._put(join_path(parent), name, content.encode("utf-8"), overwrite)
 
     def mkdir(self, path: str) -> dict[str, Any]:
         parent, name = parent_and_name(path)

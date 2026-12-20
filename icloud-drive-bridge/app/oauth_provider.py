@@ -187,9 +187,17 @@ class BridgeAuthProvider(OAuthAuthorizationServerProvider[AuthorizationCode, Ref
     def _response(self, access, refresh):
         return OAuthToken(access_token=access.token,refresh_token=refresh.token,token_type='Bearer',expires_in=self._access_ttl,scope=' '.join(access.scopes))
 
-    def _token(self, token, kind):
+    def _token_row(self, token, kind):
         with self.store.lock:
-            row=self.store.db.execute('SELECT t.data FROM tokens t JOIN grants g ON g.id=t.grant_id JOIN clients c ON c.id=t.client WHERE t.digest=? AND t.kind=? AND t.expires>? AND g.revoked IS NULL AND c.approved=1', (digest(token),kind,time.time())).fetchone()
+            row=self.store.db.execute('SELECT t.data,t.grant_id FROM tokens t JOIN grants g ON g.id=t.grant_id JOIN clients c ON c.id=t.client WHERE t.digest=? AND t.kind=? AND t.expires>? AND g.revoked IS NULL AND c.approved=1', (digest(token),kind,time.time())).fetchone()
+        return row
+
+    def access_grant(self, token):
+        row = self._token_row(token, 'access')
+        return row['grant_id'] if row else None
+
+    def _token(self, token, kind):
+        row = self._token_row(token, kind)
         return json.loads(row['data']) if row else None
 
     async def load_access_token(self, token):

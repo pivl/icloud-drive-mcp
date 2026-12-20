@@ -6,6 +6,7 @@ Run: python -m app.server
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import functools
 import signal
 import os
@@ -13,16 +14,18 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
+from mcp.server.auth.middleware.auth_context import get_access_token
 from mcp.server.auth.settings import AuthSettings, ClientRegistrationOptions, RevocationOptions
 from mcp.server.mcpserver import MCPServer
 from mcp.server.mcpserver.exceptions import ToolError
 from mcp.server.mcpserver.server import ResourceSecurity
-from pydantic import AnyHttpUrl
+from pydantic import AnyHttpUrl, StrictInt
 from starlette.requests import Request
 from starlette.responses import HTMLResponse, RedirectResponse, Response, JSONResponse
 from starlette.routing import Route
 from mcp.server.auth.middleware.client_auth import ClientAuthenticator, AuthenticationError
 
+from .engine.binary import CHUNK, TransferError
 from .engine.config import load_config
 from .engine.online import NotAFolder, NotFound, SessionError
 from .engine.paths import BadPath
@@ -47,7 +50,7 @@ _REPORTABLE: tuple[type[BaseException], ...] = (
 INSTRUCTIONS = (
     "iCloud Drive access over the owner's saved Apple session. "
     "Drive paths are relative to the Drive root; empty string is the root. "
-    "Reads and writes go directly to iCloud. Upload/download accept plain filenames "
+    "Reads and writes go directly to iCloud. Legacy icloud_upload and icloud_download accept plain filenames "
     "in the private exchange directory only; absolute paths and directories are forbidden. "
     "If the session is unusable, the owner must run python -m app.cli login in a terminal."
 )
@@ -149,6 +152,45 @@ def build_server() -> tuple[MCPServer, BridgeAuthProvider]:
     # ---- tools ---------------------------------------------------------------
 
     svc = DriveService(load_config())
+    mcp.drive_service = svc
+
+    def transfer(operation, *args):
+        try:
+            token = get_access_token()
+            grant = provider.access_grant(token.token) if token else None
+            if not grant:
+                raise TransferError("Authorization required")
+            return operation(grant, *args)
+        except TransferError as exc:
+            raise ToolError(str(exc)) from None
+        except Exception:
+            raise ToolError("Drive transfer failed") from None
+
+    @mcp.tool(name="icloud_download_file_content")
+    def download_file_content(path: str | None = None, transferId: str | None = None,
+                              offset: StrictInt | None = None, length: StrictInt = CHUNK) -> dict[str, Any]:
+        """Read a binary snapshot as Base64. Start with path, then use transferId and offset."""
+        return transfer(svc.binary.download, path, transferId, offset, length)
+
+    @mcp.tool(name="icloud_upload_begin")
+    def upload_begin(path: str, size: StrictInt, sha256: str) -> dict[str, Any]:
+        """Reserve up to 100 MiB for a new Drive file. Supply its full path and SHA-256 hex."""
+        return transfer(svc.binary.begin, path, size, sha256)
+
+    @mcp.tool(name="icloud_upload_chunk")
+    def upload_chunk(transferId: str, offset: StrictInt, content: str) -> dict[str, Any]:
+        """Append one Base64 chunk of up to 262144 original bytes or repeat the last chunk."""
+        return transfer(svc.binary.chunk, transferId, offset, content)
+
+    @mcp.tool(name="icloud_upload_finish")
+    def upload_finish(transferId: str) -> dict[str, Any]:
+        """Verify and publish a new file without overwriting. Safe to repeat before close."""
+        return transfer(svc.binary.finish, transferId)
+
+    @mcp.tool(name="icloud_transfer_close")
+    def transfer_close(transferId: str) -> dict[str, Any]:
+        """Release a snapshot or cancel an unfinished upload. Never removes a Drive file."""
+        return transfer(svc.binary.close, transferId)
 
     @mcp.tool(name="icloud_status")
     @_reporting
@@ -261,6 +303,29 @@ def public_app(mcp, provider):
             await provider.revoke_token(token)
         return Response(status_code=200)
     app.routes[:] = [Route('/revoke',revoke,methods=['POST']) if getattr(r,'path',None)=='/revoke' else r for r in app.routes]
+    # Stateless MCP opens a session per request. Sweep once per ASGI process.
+    original_lifespan = app.router.lifespan_context
+    service = mcp.drive_service
+
+    async def sweep():
+        while True:
+            await asyncio.sleep(60)
+            await asyncio.to_thread(service.binary.expire)
+
+    @contextlib.asynccontextmanager
+    async def lifespan(app):
+        async with original_lifespan(app) as state:
+            task = asyncio.create_task(sweep())
+            try:
+                yield state
+            finally:
+                task.cancel()
+                with contextlib.suppress(asyncio.CancelledError):
+                    await task
+                await asyncio.to_thread(service.binary.shutdown)
+                service._transfers().close()
+
+    app.router.lifespan_context = lifespan
     return HTTPGuard(app, provider._public_url, provider)
 
 
