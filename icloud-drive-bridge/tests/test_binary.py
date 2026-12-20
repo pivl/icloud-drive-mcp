@@ -54,6 +54,20 @@ class BinaryTests(unittest.TestCase):
         self.b = svc.binary
         self.addCleanup(self.b.shutdown)
 
+    def test_replaced_folder(self):
+        a,b = Folder(),Folder()
+        for index,child in enumerate((a,b)):
+            child.name = 'folder'
+            child.data = {'drivewsid': str(index)}
+            child.add('test.pdf', bytes([index]))
+        self.folder.get_children = lambda force=False: [b if force else a]
+        self.assertEqual(self.b.download('a', 'folder/test.pdf')['content'], 'AQ==')
+        key = self.b.begin('a','folder/new',0,digest(b''))['transferId']
+        self.folder.get_children = lambda force=False: [a]
+        with self.assertRaisesRegex(ValueError, 'folder changed'):
+            self.b.finish('a', key)
+        self.assertEqual(a.uploads + b.uploads, 0)
+
     def test_roundtrip(self):
         for size in (0, 1, 262143, 262144, 262145):
             data = (b'PK\x00\xff' * 65537)[:size]

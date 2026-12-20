@@ -105,3 +105,18 @@ class AuthTests(unittest.TestCase):
             with self.assertRaises(auth.AuthError):
                 auth.login(url)
         self.post.assert_not_called()
+
+    def test_relogin_revokes_previous_grant(self):
+        auth.login(A)
+        auth.login(A)
+        self.assertEqual([c.args[0].split('/')[-1] for c in self.post.call_args_list],
+                         ['register', 'token', 'revoke', 'token'])
+
+    def test_refresh_pins_server_and_rejected_token(self):
+        auth.login(A)
+        self.assertEqual(auth.renew(A, 'access1'), 'access2')
+        with self.assertRaises(auth.AuthError):
+            auth.renew(A, 'access1')
+        auth.login(B)
+        with self.assertRaises(auth.AuthError):
+            auth.renew(A, 'access2')

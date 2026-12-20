@@ -1,0 +1,16 @@
+[build-system]
+requires = ["setuptools>=75"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "icloud-bridge"
+version = "1.2.0"
+description = "macOS client for iCloud Drive Bridge"
+requires-python = ">=3.12"
+dependencies = ["mcp==2.3.0", "httpx2==2.18.1", "keyring==25.7.0"]
+
+[project.scripts]
+icloud-bridge = "icloud_bridge.main:main"
+
+[tool.setuptools]
+packages = ["icloud_bridge"]

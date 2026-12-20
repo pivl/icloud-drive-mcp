@@ -43,6 +43,7 @@ class Transfer:
     last: int = -1
     uncertain: bool = False
     done: bool = False
+    parent_id: str | None = None
 
 
 def check_path(path):
@@ -136,9 +137,21 @@ class BinaryTransfers:
             self._discard(key)
             return {'closed': True}
 
+    def _resolve(self, path):
+        # pyicloud caches child lists indefinitely, even across external moves.
+        node = self.service._root()
+        for part in split_path(path):
+            if not is_folder(node):
+                raise TransferError('Invalid parent folder')
+            matches = [c for c in node.get_children(force=True) if c.name == part]
+            if len(matches) != 1:
+                raise TransferError('Missing or ambiguous Drive path')
+            node = matches[0]
+        return node
+
     def _snapshot(self, grant, path):
         check_path(path)
-        node = self.service._node(path)
+        node = self._resolve(path)
         if is_folder(node) or node.name != path.split('/')[-1]:
             raise TransferError('Expected an exact Drive file name')
         key = self._new(grant, 'download', path, file_size(node), '')
@@ -185,8 +198,11 @@ class BinaryTransfers:
         if not re.fullmatch('[a-fA-F0-9]{64}', sha256):
             raise TransferError('Invalid SHA-256')
         with self.x.lock:
-            self.service._folder(path.rpartition('/')[0])
+            folder = self._resolve(path.rpartition('/')[0])
+            if not is_folder(folder):
+                raise TransferError('Invalid parent folder')
             key = self._new(grant, 'upload', path, size, sha256.lower())
+            self.entries[key].parent_id = getattr(folder, 'data', {}).get('drivewsid')
             return dict(transferId=key, nextOffset=0)
 
     def chunk(self, grant, key, offset, content):
@@ -230,7 +246,9 @@ class BinaryTransfers:
                     raise TransferError('SHA-256 mismatch')
                 entry.file.seek(0)
                 parent, _, name = entry.path.rpartition('/')
-                folder = self.service._folder(parent)
+                folder = self._resolve(parent)
+                if not is_folder(folder) or getattr(folder, 'data', {}).get('drivewsid') != entry.parent_id:
+                    raise TransferError('Destination folder changed')
                 if any(c.name.casefold() == name.casefold() for c in folder.get_children(force=True)):
                     raise TransferError('Destination already exists')
                 entry.uncertain = True

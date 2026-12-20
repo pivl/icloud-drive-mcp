@@ -150,6 +150,9 @@ def login(server: str):
             if not webbrowser.open(server.removesuffix("/mcp") + "/authorize?" + query):
                 raise AuthError("Could not open browser")
             code = _wait(listener)
+        if "refresh" in client:
+            _post(server, "/revoke", data=dict(client_id=client["client_id"], token=client["refresh"],
+                                               token_type_hint="refresh_token"))
         _exchange(store, server, client, grant_type="authorization_code",
                   code=code, code_verifier=verifier, redirect_uri=redirect)
         store.set_password(_SERVICE, "active", server)
@@ -170,6 +173,15 @@ def credentials(force_refresh: bool = False) -> tuple[str, str]:
         if force_refresh or client["expires"] <= time.time() + 60:
             _exchange(store, server, client, grant_type="refresh_token", refresh_token=client["refresh"])
         return server, client["access"]
+
+
+def renew(endpoint, rejected):
+    with _locked() as store:
+        server, client = _active(store)
+        if server != endpoint or client["access"] != rejected:
+            raise AuthError("Login changed during transfer")
+        _exchange(store, server, client, grant_type="refresh_token", refresh_token=client["refresh"])
+        return client["access"]
 
 
 def logout():
