@@ -42,9 +42,11 @@ iCloud Drive
 
 ## Features
 
-14 tools: `status`, `list`, `info`, `search`, `read_file`, `download`,
+19 tools: `status`, `list`, `info`, `search`, `read_file`, `download`,
 `upload`, `write_file`, `mkdir`, `rename`, `move`, `trash`, `list_trash`,
-`restore`. Reads use iCloud directly; uploads/downloads accept only exchange filenames. Writes go
+`restore`, `download_file_content`, `upload_begin`, `upload_chunk`, `upload_finish`,
+`transfer_close` (all prefixed with `icloud_`). Legacy upload/download use exchange filenames.
+The [macOS CLI](cli/README.md) transfers binary files without passing the bytes through agent output. Writes go
 straight to iCloud. Nothing is ever deleted permanently — `trash` +
 `restore` only.
 

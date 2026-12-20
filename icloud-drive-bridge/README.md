@@ -50,3 +50,11 @@ PYTHONPATH=icloud-drive-bridge python -m unittest discover -s icloud-drive-bridg
 ```
 
 Apple не предоставляет официального API Drive; используется pyicloud, поэтому изменения Apple могут требовать обновления. Advanced Data Protection не поддерживается. Движок основан на MIT-проекте robworks-code/icloud-mcp и изменён для изоляции передачи файлов.
+
+## Двоичные файлы с версии 1.2
+
+Для сохранения на Mac используйте [CLI](../cli/README.md). При прямом вызове MCP содержимое доступно вызывающей модели.
+
+1. Вызовите `icloud_download_file_content(path="Documents/file.pdf")`. Результат включает name, mimeType, size, sha256, content, encoding, transferId, offset, nextOffset и eof. Декодируйте каждую порцию Base64 отдельно. Пока eof=false, передавайте transferId и offset=nextOffset вместо path. Необязательный length задаётся в исходных байтах от 1 до 262144.
+2. Для загрузки вызовите `icloud_upload_begin(path, size, sha256)` и передавайте `icloud_upload_chunk(transferId, offset, content)` по очереди с нулевого смещения. Можно повторить последнюю порцию. Завершите через `icloud_upload_finish(transferId)`. Совпадение имени вызывает отказ. При неоднозначном исходе проверьте папку в Drive.
+3. Освободите данные через `icloud_transfer_close(transferId)`. Доступ ограничен исходным OAuth-грантом. Сессии истекают после 15 минут простоя и теряются при перезапуске. Общая квота с папкой обмена составляет 512 МиБ и 256 файлов, каждый до 100 МиБ.

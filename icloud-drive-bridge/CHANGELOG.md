@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.2.0
+
+- Transfer binary files through five new grant-bound MCP tools with Base64 chunks, SHA-256 validation and automatic cleanup. Existing grants and exchange tools remain valid.
+- Add a companion Mac CLI with separate OAuth login, Keychain storage and metadata-only transfer results.
+
 ## 1.1.4
 
 - Preserve same-origin browser form submissions on OAuth consent with Referrer-Policy strict-origin. The previous no-referrer policy caused Origin:null and rejected valid login attempts. Query strings remain excluded from outgoing referrers; foreign/null origins and invalid CSRF remain rejected.

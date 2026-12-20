@@ -90,7 +90,7 @@ def build_server() -> tuple[MCPServer, BridgeAuthProvider]:
         title="iCloud Drive",
         description="Read and write files in iCloud Drive directly from Kimi.",
         instructions=INSTRUCTIONS,
-        version="1.1.4",
+        version="1.2.0",
         auth_server_provider=provider,
         auth=AuthSettings(
             issuer_url=AnyHttpUrl(public_url),
